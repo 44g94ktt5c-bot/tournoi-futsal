@@ -213,7 +213,7 @@ function when(n,t){
   const c=cfg(),min=v=>{const[h,m]=v.split(':').map(Number);return h*60+m},L=min(c.lunch);
   let x=min(c.start),ate=x>=L;
   for(let i=0;;i++){if(!ate&&x+c.dur>L){x=Math.max(x,L)+c.lunchDur;ate=true}if(i>=n)break;x+=c.dur+c.pause}
-  return String(Math.floor(x/60)%24).padStart(2,'0')+':'+String(x%60).padStart(2,'0')+', terrain '+t;
+  return String(Math.floor(x/60)%24).padStart(2,'0')+':'+String(x%60).padStart(2,'0')+(c.courts>1?', terrain '+t:'');
 }
 function settings(){
   const c=cfg(),f=(k,l,type,extra)=>`<label>${l}<input id="c-${k}" data-cfg="${k}" type="${type}" ${extra} value="${c[k]}" ${edit?'':'disabled'}></label>`;
@@ -353,10 +353,10 @@ function live(){
   return'<div class="live">'+q.slice(0,c).map(x=>card(x,'En cours','now')).join('')+q.slice(c,2*c).map(x=>card(x,'À préparer','next')).join('')+'</div>';
 }
 let calls=false,lastCall=null;
-const nextCall=(from=0)=>queue().slice(from,from+cfg().courts).map((x,i)=>{const a=S.teams.find(t=>t.id===x.h),b=S.teams.find(t=>t.id===x.v);if(!a||!b)return'';const m=sayName(a)+'. Contre. '+sayName(b)+'.';return'Attention, s’il vous plaît. Terrain '+(i+1)+'. '+m+' Je répète. '+m+' Préparez-vous.'}).join(' ');
+const nextCall=(from=0)=>queue().slice(from,from+cfg().courts).map((x,i)=>{const a=S.teams.find(t=>t.id===x.h),b=S.teams.find(t=>t.id===x.v);if(!a||!b)return'';return'Les équipes de '+sayName(a)+' et de '+sayName(b)+', préparez-vous'+(cfg().courts>1?' sur le terrain '+(i+1):'')+', s’il vous plaît.'}).join(' ');
 function say(text){
   if(!text||!window.speechSynthesis)return;
-  const u=new SpeechSynthesisUtterance(text);const v=bestVoice();if(v)u.voice=v;u.lang='fr-FR';u.rate=.82;speechSynthesis.cancel();speechSynthesis.speak(u);
+  const u=new SpeechSynthesisUtterance(text);const v=bestVoice();if(v)u.voice=v;u.lang='fr-FR';u.rate=.96;u.pitch=1;speechSynthesis.cancel();speechSynthesis.speak(u);
 }
 function call(action){
   if(action==='toggle'){calls=!calls;if(calls)say('Annonces activées. '+nextCall());else window.speechSynthesis?.cancel()}
@@ -374,7 +374,7 @@ const sayName=t=>(t.say||t.name).replace(/\bUS\b/gi,'U.S.').replace(/\bFC\b/gi,'
 const frVoices=()=>window.speechSynthesis?speechSynthesis.getVoices().filter(v=>/^fr/i.test(v.lang)):[];
 function bestVoice(){
   const l=frVoices();let n=null;try{n=localStorage.getItem('futsal-voice')}catch(e){}
-  return l.find(v=>v.name===n)||[/premium/i,/enhanced|amélior|siri/i,/audrey|thomas|aurelie|amelie|google/i].map(r=>l.find(v=>v.lang.replace('_','-')==='fr-FR'&&r.test(v.name))).find(Boolean)||l.find(v=>v.lang.replace('_','-')==='fr-FR')||l[0];
+  return l.find(v=>v.name===n)||[/natural|premium/i,/google/i,/enhanced|amélior|siri/i,/audrey|thomas|aurelie|amelie|google/i].map(r=>l.find(v=>v.lang.replace('_','-')==='fr-FR'&&r.test(v.name))).find(Boolean)||l.find(v=>v.lang.replace('_','-')==='fr-FR')||l[0];
 }
 const voiceList=()=>frVoices().length>1?`<select data-voice aria-label="Voix des annonces">${frVoices().map(v=>`<option value="${esc(v.name)}" ${v===bestVoice()?'selected':''}>Voix : ${esc(v.name)}</option>`).join('')}</select>`:'';
 window.speechSynthesis?.addEventListener?.('voiceschanged',()=>render());
