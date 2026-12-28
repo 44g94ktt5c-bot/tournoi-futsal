@@ -143,12 +143,20 @@ function rounds(ids){
   return out;
 }
 const poolsOk=()=>S.teams.length<6?S.teams.length>=3:['A','B'].every(g=>S.teams.filter(t=>poolOf(t)===g).length>=3);
+const isFar=id=>{const t=S.teams.find(t=>t.id===id);return !!t&&(t.far??/bruay/i.test(t.name))};
+const hasFar=m=>isFar(m.h)||isFar(m.v);
+function later(ms){
+  const r=[...new Set(ms.map(m=>m.j))].map(j=>ms.filter(m=>m.j===j).sort((a,b)=>hasFar(a)-hasFar(b)));
+  return r.sort((a,b)=>a.some(hasFar)-b.some(hasFar)).flatMap((l,i)=>l.map(m=>({...m,j:i+1})));
+}
 function schedule(){
   S.ko={};
-  if(S.teams.length<6){S.matches=rounds(S.teams.map(t=>t.id));return}
-  const [a,b]=['A','B'].map(g=>rounds(S.teams.filter(t=>poolOf(t)===g).map(t=>t.id)).map(m=>({...m,g})));
+  if(S.teams.length<6){S.matches=later(rounds(S.teams.map(t=>t.id)));return}
+  let [a,b]=['A','B'].map(g=>later(rounds(S.teams.filter(t=>poolOf(t)===g).map(t=>t.id)).map(m=>({...m,g}))));
+  if(a.some(hasFar)&&!b.some(hasFar))[a,b]=[b,a];
   S.matches=[];
-  for(let i=0;i<Math.max(a.length,b.length);i++){if(a[i])S.matches.push(a[i]);if(b[i])S.matches.push(b[i])}
+  const n=Math.max(0,...[...a,...b].map(m=>m.j));
+  for(let j=1;j<=n;j++)S.matches.push(...a.filter(m=>m.j===j),...b.filter(m=>m.j===j));
 }
 function seeds(){
   if(!two())return table().map(x=>x.id);
@@ -183,7 +191,7 @@ function knock(key,h,v,title){
 const views=[
  ()=>`<h2>Équipes (${S.teams.length})</h2>
   <div class="add"><input id="new" maxlength="30" placeholder="Nom de l’équipe" aria-label="Nom de l’équipe"><button data-do="add">Ajouter</button></div>
-  ${S.teams.map(t=>`<div class="row"><span>${badge(t.id)} ${esc(t.name)}</span>${S.matches.length||S.teams.length<6?'':`<button data-do="pool" data-id="${t.id}">Poule ${poolOf(t)}</button>`}<label class="up">Logo<input type="file" accept="image/*" data-logo="${t.id}" hidden></label><div class="up pron"><input id="say-${t.id}" data-say="${t.id}" maxlength="60" value="${esc(t.say||'')}" placeholder="Prononciation (si le nom est mal dit)" aria-label="Prononciation"><button data-call="hear:${t.id}">Écouter</button></div>${S.matches.length?'':`<button data-do="del" data-id="${t.id}">Retirer</button>`}</div>`).join('')}
+  ${S.teams.map(t=>`<div class="row"><span>${badge(t.id)} ${esc(t.name)}</span>${S.matches.length||S.teams.length<6?'':`<button data-do="pool" data-id="${t.id}">Poule ${poolOf(t)}</button>`}${S.matches.length?'':`<button data-do="far" data-id="${t.id}" aria-pressed="${isFar(t.id)}">${isFar(t.id)?'🚗 Vient de loin':'Sur place'}</button>`}<label class="up">Logo<input type="file" accept="image/*" data-logo="${t.id}" hidden></label>${S.matches.length?'':`<button data-do="del" data-id="${t.id}">Retirer</button>`}</div>`).join('')}
   ${S.matches.length?`<p>Le calendrier est créé. Pour changer les équipes, effacez-le (les scores seront perdus).</p><button data-do="reset">${ask?'Confirmer l’effacement':'Effacer le calendrier'}</button>`
   :`<p>Au moins 3 équipes, sans maximum. À partir de 6 équipes : 2 poules d’au moins 3, les deux premiers de chaque poule en demi-finales. Touchez « Poule » pour changer une équipe de groupe. Chaque équipe rencontre une fois les autres de sa poule.</p><button class="go" data-do="gen" ${poolsOk()?'':'disabled'}>Créer le calendrier</button>`}`,
  ()=>settings()+(S.matches.length?S.matches.map((m,i)=>(i&&S.matches[i-1].j===m.j?'':`<h2>Journée ${m.j}</h2>`)+`<small>${m.g?'Poule '+m.g+', ':''}<span data-m="${i}">${when(...slots().a[i])}</span></small>`+line('m:'+i,m,m.h,m.v)).join(''):'<p>Ajoutez vos équipes puis créez le calendrier.</p>'),
@@ -377,7 +385,6 @@ function bestVoice(){
   return l.find(v=>v.name===n)||[/natural|premium/i,/google/i,/enhanced|amélior|siri/i,/audrey|thomas|aurelie|amelie|google/i].map(r=>l.find(v=>v.lang.replace('_','-')==='fr-FR'&&r.test(v.name))).find(Boolean)||l.find(v=>v.lang.replace('_','-')==='fr-FR')||l[0];
 }
 const voiceList=()=>frVoices().length>1?`<select data-voice aria-label="Voix des annonces">${frVoices().map(v=>`<option value="${esc(v.name)}" ${v===bestVoice()?'selected':''}>Voix : ${esc(v.name)}</option>`).join('')}</select>`:'';
-window.speechSynthesis?.addEventListener?.('voiceschanged',()=>render());
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-voice]')){try{localStorage.setItem('futsal-voice',e.target.value)}catch(x){}say('Voici la voix des annonces.')}
   const id=e.target.dataset.say;
@@ -413,8 +420,8 @@ function render(){
   if(!edit&&![1,2,5,views.length-2,views.length-1].includes(tab))tab=1;
   $('nav').innerHTML=['Équipes','Matchs','Classement','Finales','Tirs au but','Coachs','Règlement','Buvette'].map((l,i)=>!edit&&i!==1&&i!==2&&i<views.length-2?'':`<button data-tab="${i}" class="${i===tab?'on':''}">${l}</button>`).join('');
   $('view').innerHTML=views[tab]()+(!edit&&tab===1&&S.matches.length?views[3]():'');
-  $('live').innerHTML=live()+callBar();
-  $('spons').innerHTML=sponsorStrip();announce();
+  $('live').innerHTML=live();
+  $('spons').innerHTML=sponsorStrip();
   $('stat').textContent=S.teams.length+' équipes, '+S.matches.filter(done).length+'/'+S.matches.length+' matchs joués. '+info;
   if(!edit){document.querySelectorAll('.score').forEach(e=>e.disabled=true);document.querySelectorAll('[data-do],.up,.add:not(:has([data-t]))').forEach(e=>e.remove())}
 }
@@ -436,6 +443,7 @@ document.addEventListener('click',e=>{
   if(['padd','goal','miss','undo','pdel'].includes(d))shoot(d,b.dataset.id);
   if(d==='del')S.teams=S.teams.filter(t=>t.id!==b.dataset.id);
   if(d==='pool'){const t=S.teams.find(t=>t.id===b.dataset.id);t.p=poolOf(t)==='A'?'B':'A'}
+  if(d==='far'){const t=S.teams.find(t=>t.id===b.dataset.id);t.far=!isFar(t.id)}
   if(d==='gen'){schedule();tab=1}
   if(d==='reset'){if(ask){S.matches=[];S.ko={}}ask=!ask}
   save();render();
