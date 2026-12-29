@@ -675,20 +675,20 @@ const history=id=>goals(id).reverse().map(g=>`<li class="${g.c?'cx':''}">${when_
 const left=id=>{const t=(A.clock||{})[id],d=cfg().dur*60,s=t?Math.max(0,d-Math.floor((Date.now()+skew-t)/1000)):d;return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 
 /* Organisateur */
+let making=false;
 function admin(){
-  if(!key)return'<h2>Arbitres</h2><button class="go" data-arb="key">Créer le QR code arbitres</button><p>'+msg+'</p>';
-  const c=document.createElement('canvas');let img='';
-  try{bwipjs.toCanvas(c,{bcid:'qrcode',text:SITE+'#arbitre='+key,scale:5,padding:4,backgroundcolor:'FFFFFF'});img=c.toDataURL()}catch(e){}
-  return'<h2>QR code arbitres</h2><p>Réservé aux arbitres.</p>'+(img?`<div class="codes"><img src="${img}" alt="QR code arbitres"></div>`:'<p>QR code indisponible, rechargez la page.</p>')+
-  queue().slice(0,cfg().courts).filter(x=>(A.assign||{})[x.id]).map(x=>`<button data-arb="free:${x.id}">Changer d’arbitre : ${name(x.h)} — ${name(x.v)}</button>`).join('')+
-  `<p><button data-arb="key">${confirmAct==='key'?'Confirmer : les arbitres devront rescanner':'Nouveau QR code'}</button></p>`;
+  if(!key&&!making){making=true;db.ref('arbKey').set([...crypto.getRandomValues(new Uint8Array(18))].map(b=>b.toString(16).padStart(2,'0')).join('')).catch(()=>{msg='Refusé : mettez à jour les règles Firebase.';render()})}
+  let img='';
+  if(key)try{const c=document.createElement('canvas');bwipjs.toCanvas(c,{bcid:'qrcode',text:SITE+'#arbitre='+key,scale:5,padding:4,backgroundcolor:'FFFFFF'});img=c.toDataURL()}catch(e){}
+  return'<h2>QR code arbitres</h2>'+(img?`<div class="codes"><img src="${img}" alt="QR code arbitres"></div>`:`<p>${msg||'Préparation du QR code…'}</p>`);
 }
 /* Arbitre : match en cours et classement */
 let page='match';
 function current(){
-  const q=queue().slice(0,cfg().courts).filter(x=>x.h&&x.v);
-  if(!q.length)return`<div class="box abox"><p>${S.matches.length?'Aucun match en cours.':'Le calendrier n’est pas encore créé.'}</p></div>`;
+  const q=queue().filter(x=>x.h&&x.v),open=q.some(x=>x.id===sel)?sel:q[0]?.id;
+  if(!q.length)return`<div class="box abox"><p>${S.matches.length?'Aucun match à venir.':'Le calendrier n’est pas encore créé.'}</p></div>`;
   return q.map(x=>{
+    if(x.id!==open)return`<button class="pick" data-arb="open:${x.id}"><small>${x.time} · ${x.label}</small>${name(x.h)} — ${name(x.v)}</button>`;
     const s=count(x.id),o=(A.assign||{})[x.id],over=(A.done||{})[x.id],dis=over||(o&&o!==uid())?'disabled':'',sure=k=>confirmAct===k+':'+x.id;
     return`<div class="box abox"><small>${x.time} · ${x.label}</small><div class="vs"><span>${crest(x.h)}${name(x.h)}</span><strong>${s[0]} - ${s[1]}</strong><span>${crest(x.v)}${name(x.v)}</span></div></div>`+
     (over?'<p class="warn">Égalité : l’organisateur saisit les tirs au but.</p>':o&&o!==uid()?'<p class="warn">Un autre arbitre gère ce match.</p>':'')+
@@ -699,7 +699,7 @@ function current(){
 }
 function screen(){
   let el=$('ref');if(!el){el=document.createElement('div');el.id='ref';document.body.appendChild(el);document.body.classList.add('isref')}
-  el.innerHTML=`<h1>Arbitres</h1><div class="tabs">${[['match','⚽ Match en cours'],['rank','📊 Classement']].map(([k,l])=>`<button class="${page===k?'go':''}" data-arb="page:${k}">${l}</button>`).join('')}</div>`+
+  el.innerHTML=`<h1>Arbitres</h1><div class="tabs">${[['match','⚽ Matchs à venir'],['rank','📊 Classement']].map(([k,l])=>`<button class="${page===k?'go':''}" data-arb="page:${k}">${l}</button>`).join('')}</div>`+
     (online?'':'<p class="warn">Hors ligne : les buts partiront au retour du réseau.</p>')+(msg?`<p class="warn">${msg}</p>`:'')+
     (page==='rank'?views[2]():ready?current():'<p class="st">Connexion…</p>');
 }
@@ -708,6 +708,7 @@ function act(a){
   const ask=(['undo','end'].includes(k)||(k==='key'&&!!key))&&confirmAct!==a;
   confirmAct=ask?a:'';if(ask)return render();
   if(k==='page')page=id;
+  if(k==='open'){sel=id;scrollTo(0,0)}
   if(k==='key'){const n=[...crypto.getRandomValues(new Uint8Array(18))].map(b=>b.toString(16).padStart(2,'0')).join('');db.ref('arbKey').set(n).catch(()=>{msg='Refusé : mettez à jour les règles Firebase.';render()})}
   if(k==='free')path('assign/'+id).remove().catch(fail);
   if(['goal','undo','end'].includes(k)){
