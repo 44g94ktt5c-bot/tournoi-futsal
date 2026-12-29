@@ -239,8 +239,7 @@ function schedule(){
   let [a,b]=['A','B'].map(g=>later(rounds(S.teams.filter(t=>poolOf(t)===g).map(t=>t.id)).map(m=>({...m,g}))));
   if(a.some(hasFar)&&!b.some(hasFar))[a,b]=[b,a];
   S.matches=[];
-  const n=Math.max(0,...[...a,...b].map(m=>m.j));
-  for(let j=1;j<=n;j++)S.matches.push(...a.filter(m=>m.j===j),...b.filter(m=>m.j===j));
+  for(let i=0;i<Math.max(a.length,b.length);i++){if(a[i])S.matches.push(a[i]);if(b[i])S.matches.push(b[i])}
 }
 function seeds(){
   if(!two())return table().map(x=>x.id);
@@ -278,7 +277,7 @@ const views=[
   ${S.teams.map(t=>`<div class="row"><span>${badge(t.id)} ${esc(t.name)}</span>${S.matches.length||S.teams.length<6?'':`<button data-do="pool" data-id="${t.id}">Poule ${poolOf(t)}</button>`}${S.matches.length?'':`<button data-do="far" data-id="${t.id}" aria-pressed="${isFar(t.id)}">${isFar(t.id)?'🚗 Vient de loin':'Sur place'}</button>`}<label class="up">Logo<input type="file" accept="image/*" data-logo="${t.id}" hidden></label>${S.matches.length?'':`<button data-do="del" data-id="${t.id}">Retirer</button>`}</div>`).join('')}
   ${S.matches.length?`<p>Le calendrier est créé. Pour changer les équipes, effacez-le (les scores seront perdus).</p><button data-do="reset">${ask?'Confirmer l’effacement':'Effacer le calendrier'}</button>`
   :`<p>Au moins 3 équipes, sans maximum. À partir de 6 équipes : 2 poules d’au moins 3, les deux premiers de chaque poule en demi-finales. Touchez « Poule » pour changer une équipe de groupe. Chaque équipe rencontre une fois les autres de sa poule.</p><button class="go" data-do="gen" ${poolsOk()?'':'disabled'}>Créer le calendrier</button>`}`,
- ()=>settings()+(S.matches.length?S.matches.map((m,i)=>(i&&S.matches[i-1].j===m.j?'':`<h2>Journée ${m.j}</h2>`)+`<small>${m.g?'Poule '+m.g+', ':''}<span data-m="${i}">${when(...slots().a[i])}</span></small>`+line('m:'+i,m,m.h,m.v)).join(''):'<p>Ajoutez vos équipes puis créez le calendrier.</p>'),
+ ()=>settings()+(S.matches.length?S.matches.map((m,i)=>(S.matches.findIndex(x=>x.j===m.j)===i?`<h2>Journée ${m.j}</h2>`:'')+`<small>${m.g?'Poule '+m.g+', ':''}<span data-m="${i}">${when(...slots().a[i])}</span></small>`+line('m:'+i,m,m.h,m.v)).join(''):'<p>Ajoutez vos équipes puis créez le calendrier.</p>'),
  ()=>`<h2>Classement</h2><div class="scroll"><table><tr><th>#</th><th>Équipe</th><th>J</th><th>G</th><th>N</th><th>P</th><th>BP</th><th>BC</th><th>Diff</th><th>Pts</th></tr>${table().map((x,i)=>`<tr class="${i<(S.teams.length<4?2:4)?'q':''}"><td>${i+1}</td><td>${crest(x.id)} ${name(x.id)}</td><td>${x.J}</td><td>${x.G}</td><td>${x.N}</td><td>${x.P}</td><td>${x.bp}</td><td>${x.bc}</td><td>${x.bp-x.bc}</td><td><b>${(x.pts/10).toLocaleString('fr-FR')}</b></td></tr>`).join('')}</table></div><p>Victoire 3 points, nul 2, défaite 1, plus 0,1 point par but marqué. Égalité : différence de buts, puis buts marqués. Le repère jaune indique les qualifiés.</p>`,
  ()=>{
   if(!S.matches.length||!S.matches.every(done))return'<p>La phase finale s’ouvre quand tous les matchs du calendrier ont un score.</p>';
